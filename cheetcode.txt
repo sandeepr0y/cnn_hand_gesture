@@ -1,0 +1,9 @@
+winget install usbipd
+
+cd "C:\Program Files\usbipd-win"
+
+./usbipd list
+
+./usbipd bind --force --busid 1-4
+./usbipd attach --wsl --busid 1-4
+./usbipd list
