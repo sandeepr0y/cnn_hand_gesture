@@ -2,5 +2,8 @@
 torch
 torchvision
 torchaudio
-opencv-python
+# opencv-python
+opencv-python-headless
 tqdm
+PyQt5
+python-vlc

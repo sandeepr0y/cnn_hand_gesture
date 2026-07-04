@@ -1,0 +1,135 @@
+import sys
+import os
+import torch
+import cv2
+import torchvision.transforms.v2.functional as F
+import numpy as np
+from time import time
+
+from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import QThread, pyqtSignal
+
+from lib.nn import SimpleCNNv2
+from media_player import start_video_player
+
+# --- Configurations ---
+CATEGORIES = [
+    "Palm", "L-Shape", "Fist", "Fist Moved", "Thumb",
+    "Index Finger", "OK Sign", "Palm Moved", "C-Shape", "Down"
+]
+MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model_new.pth"
+
+
+# 1. Create a worker thread class for your heavy camera & AI logic
+class GestureWorker(QThread):
+    # This signal will safely communicate across threads to tell the player to toggle
+    trigger_play_pause = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.running = True
+
+    def run(self):
+        # Everything inside run() executes in the background thread
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        print(f"Background Thread active using device: {device}")
+
+        # Load Model
+        model = SimpleCNNv2(in_channels=1, num_classes=10)
+        model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
+        model = model.to(device).eval()
+
+        # Camera Setup
+        camera_index = 0
+        cap = cv2.VideoCapture(camera_index)
+        if not cap.isOpened():
+            print(f"CRITICAL ERROR: Could not open video device at index {camera_index}.")
+            return
+
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+
+        for _ in range(5):
+            cap.read()
+
+        previous_gesture = None
+        time_threshold = 1.0  
+        last_gesture_time = 0
+
+        # --- The while True loop now lives happily in the background ---
+        while self.running:
+            ret, frame = cap.read()
+            if not ret:
+                continue
+
+            frame = cv2.flip(frame, 1)
+            h, w, _ = frame.shape
+            box_size = 300
+            x1, y1 = (w - box_size) // 2, (h - box_size) // 2
+            x2, y2 = x1 + box_size, y1 + box_size
+            roi = frame[y1:y2, x1:x2]
+
+            # Pipeline
+            gray_roi = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+            _, binary_roi = cv2.threshold(gray_roi, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+            
+            img_tensor = torch.from_numpy(binary_roi).unsqueeze(0).to(torch.float32) 
+            img_tensor = img_tensor.unsqueeze(0).to(device) 
+            img_tensor = F.resize(img_tensor, [64, 64]) / 255.0
+
+            # Inference
+            with torch.no_grad():
+                outputs = model(img_tensor)
+                probabilities = torch.softmax(outputs, dim=1)
+                confidence, predicted_idx = torch.max(probabilities, 1)
+                
+                predicted_class = CATEGORIES[predicted_idx.item()]
+                confidence_score = confidence.item() * 100
+
+            current_time = time()
+            
+            # Gesture Checking Logic
+            if confidence_score > 80 and (current_time - last_gesture_time > time_threshold):
+                if predicted_class in ["L-Shape", "Thumb"] and previous_gesture != predicted_class:
+                    print(f"Gesture Detected: {predicted_class} -> Sending Play/Pause Command!")
+                    
+                    # EMIT SIGNAL TO MAIN THREAD safely
+                    self.trigger_play_pause.emit()
+                    
+                    last_gesture_time = current_time
+                    previous_gesture = predicted_class
+
+            if predicted_class != previous_gesture and confidence_score > 80:
+                previous_gesture = predicted_class
+
+        # Cleanup hardware when running loop terminates
+        cap.release()
+        print("Camera hardware released safely.")
+
+    def stop(self):
+        self.running = False
+        self.wait()
+
+
+def main():
+    # Setup global app instance
+    app, player = start_video_player()
+
+    # 2. Instantiate and connect the background worker
+    worker = GestureWorker()
+    
+    # Securely connect the background signal to the media player's main thread function
+    worker.trigger_play_pause.connect(player.play_pause_video)
+    
+    # 3. Start the background loop
+    worker.start()
+
+    # Ensure thread closes gracefully if the player GUI window is closed
+    app.aboutToQuit.connect(worker.stop)
+
+    # 4. Start the main event processing loop
+    sys.exit(app.exec_())
+
+if __name__ == "__main__":
+    main()
