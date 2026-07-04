@@ -13,7 +13,7 @@ CATEGORIES = [
     "Index Finger", "OK Sign", "Palm Moved", "C-Shape", "Down"
 ]
 # MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/simple_cnn_v2_gesture_model.pth"
-MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model.pth"
+MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model_new.pth"
 window_name = "WSLg Real-Time Gesture Feed Test"
 
 
@@ -91,8 +91,8 @@ def main():
         current_thresh = cv2.getTrackbarPos("Threshold", window_name)
         
         # Step B: Otsu's Thresholding (Creates the stark black & white silhouette)
-        # _, binary_roi = cv2.threshold(gray_roi, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        _, binary_roi = cv2.threshold(gray_roi, current_thresh, 255, cv2.THRESH_BINARY)
+        _, binary_roi = cv2.threshold(gray_roi, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        # _, binary_roi = cv2.threshold(gray_roi, current_thresh, 255, cv2.THRESH_BINARY)
         
         # Step C: PyTorch Tensor conversion
         img_tensor = torch.from_numpy(binary_roi).unsqueeze(0).to(torch.float32) # Shape: (1, H, W)

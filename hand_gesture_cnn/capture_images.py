@@ -5,7 +5,7 @@ import time
 
 SAVE_DIR = "/home/sandeep/my_workspace/capsstone_project/image_capture/"
 MAX_PHOTOS = 200
-CAPTURE_INTERVAL_SEC = 1.0
+CAPTURE_INTERVAL_SEC = 0.6
 window_name = "Gesture Image Capture"
 
 # Button geometry: (x1, y1, x2, y2)

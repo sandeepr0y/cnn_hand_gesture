@@ -62,7 +62,7 @@ criterion = nn.CrossEntropyLoss()
 optimizer = optim.Adam(model.parameters(), lr=0.001)
 
 # The Training Loop
-epochs = 10
+epochs = 20
 
 for epoch in range(epochs):
     model.train() # Set model to training mode (enables dropout)
@@ -75,7 +75,7 @@ for epoch in range(epochs):
         images = images.to(device, non_blocking=True)
         labels = labels.to(device, non_blocking=True)
         
-        # Perform Blazing Fast GPU Resizing & Normalization in parallel
+        # Perform Blazing Fast Normalization in parallel
         images = F.resize(images, [64, 64]) / 255.0
 
         # Only augment during training, never during testing/evaluation
@@ -104,7 +104,7 @@ for epoch in range(epochs):
 
 print("Training Complete!")
 
-MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model.pth"
+MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model_new.pth"
 torch.save(model.state_dict(), MODEL_PATH)
 print(f"Model successfully saved to '{MODEL_PATH}'")
 
