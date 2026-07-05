@@ -7,3 +7,8 @@ cd "C:\Program Files\usbipd-win"
 ./usbipd bind --force --busid 1-4
 ./usbipd attach --wsl --busid 1-4
 ./usbipd list
+
+
+## After instaling mediapipe in demo environment
+pip uninstall -y opencv-python opencv-contrib-python
+pip install --force-reinstall --no-cache-dir opencv-python-headless

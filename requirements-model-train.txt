@@ -4,3 +4,7 @@ torchvision
 torchaudio
 opencv-python
 tqdm
+mediapipe
+pandas
+joblib
+scikit-learn

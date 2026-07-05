@@ -1,7 +1,7 @@
 import sys
 import os
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton, 
-                             QHBoxLayout, QVBoxLayout, QFileDialog, QStyle)
+from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton,
+                             QHBoxLayout, QVBoxLayout, QFileDialog, QStyle, QComboBox)
 from PyQt5.QtCore import QTimer
 import vlc
 
@@ -58,6 +58,12 @@ class VideoPlayer(QMainWindow):
         self.btn_next.clicked.connect(self.next_video)
         control_layout.addWidget(self.btn_next)
 
+        # Gesture recognition method dropdown
+        self.combo_gesture_method = QComboBox()
+        for value, label in [(0, 'CNN'), (1, 'MediaPipe')]:
+            self.combo_gesture_method.addItem(label, value)
+        control_layout.addWidget(self.combo_gesture_method)
+
         main_layout.addLayout(control_layout)
         self.main_widget.setLayout(main_layout)
 
@@ -104,6 +110,9 @@ class VideoPlayer(QMainWindow):
         if self.playlist and self.current_index > 0:
             self.current_index -= 1
             self.play_current_video()
+
+    def get_gesture_model_id(self):
+        return self.combo_gesture_method.currentData()
 
 
 def start_video_player():
