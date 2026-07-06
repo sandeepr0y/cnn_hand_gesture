@@ -1,18 +1,13 @@
 import sys
 import torch
 import cv2
-import joblib
 import torchvision.transforms.v2.functional as F
-import numpy as np
 from time import time
-import mediapipe as mp
-from mediapipe.tasks import python
-from mediapipe.tasks.python import vision
 
-from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from lib.nn import SimpleCNNv2
+from lib.mediapipe import HandGesture
 from media_player import start_video_player
 
 # --- Configurations ---
@@ -28,46 +23,6 @@ MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_mo
 HAND_LANDMARKER_MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/hand_landmarker.task"
 SVM_MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/svm_gesture_model.pkl"
 
-base_options = python.BaseOptions(model_asset_path=HAND_LANDMARKER_MODEL_PATH)
-options = vision.HandLandmarkerOptions(
-    base_options=base_options,
-    running_mode=vision.RunningMode.VIDEO,  # Optimized for processing camera streams
-    num_hands=1
-)
-detector = vision.HandLandmarker.create_from_options(options)
-
-svm_model = joblib.load(SVM_MODEL_PATH)
-
-# --- PREPROCESSING FUNCTION ---
-def preprocess_landmarks(landmarks):
-    """
-    Accepts landmarks list from Tasks API and normalizes them.
-    Translates origin to wrist (0) and normalizes scale by distance to landmark 9.
-    Returns a flattened 1D array of 63 elements.
-    """
-    # Tasks API uses objects, extract raw float values
-    coords = np.array([[lm.x, lm.y, lm.z] for lm in landmarks])
-    
-    # 1. Translate origin to wrist (landmark 0)
-    wrist = coords[0]
-    translated_landmarks = coords - wrist
-    
-    # 2. Calculate scaling factor (distance from wrist to middle finger base)
-    scaling_distance = np.linalg.norm(translated_landmarks[9])
-    if scaling_distance == 0:
-        scaling_distance = 1e-6
-        
-    # 3. Scale and flatten
-    normalized_landmarks = translated_landmarks / scaling_distance
-    return normalized_landmarks.flatten()
-
-# --- OPTIONAL: SIMPLE DRAWER FOR VISUAL FEEDBACK ---
-def draw_landmarks_simple(frame, landmarks):
-    h, w, _ = frame.shape
-    for lm in landmarks:
-        cx, cy = int(lm.x * w), int(lm.y * h)
-        cv2.circle(frame, (cx, cy), 4, (0, 255, 255), -1)
-
 
 # 1. Create a worker thread class for your heavy camera & AI logic
 class GestureWorker(QThread):
@@ -78,6 +33,7 @@ class GestureWorker(QThread):
         super().__init__()
         self.player = player
         self.running = True
+        self.mp_hg = None
 
     def run(self):
         # Everything inside run() executes in the background thread
@@ -88,6 +44,8 @@ class GestureWorker(QThread):
         model = SimpleCNNv2(in_channels=1, num_classes=10)
         model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
         model = model.to(device).eval()
+
+        self.mp_hg = HandGesture(HAND_LANDMARKER_MODEL_PATH, SVM_MODEL_PATH)
 
         # Camera Setup
         camera_index = 0
@@ -140,33 +98,8 @@ class GestureWorker(QThread):
                     predicted_class = CATEGORIES[predicted_idx.item()]
                     confidence_score = confidence.item() * 100
             else:
-                # Tasks API requires timestamp in milliseconds
-                frame_timestamp_ms = int(time() * 1000)
-                
-                # Convert BGR to RGB and map to MediaPipe's custom Image container
-                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-                
-                # Run Inference
-                detection_result = detector.detect_for_video(mp_image, frame_timestamp_ms)
-                
-                # Process tracked landmarks if present
-                if detection_result.hand_landmarks:
-                    for hand_landmarks in detection_result.hand_landmarks:
-                        # Draw tracking points
-                        draw_landmarks_simple(frame, hand_landmarks)
-
-                        flattened_features = preprocess_landmarks(hand_landmarks)
-
-                        prediction = svm_model.predict([flattened_features])[0]
-                        predicted_class = CATEGORIES[int(prediction)]
-
-                        # Safely attempt to pull structural probability data if supported
-                        try:
-                            probabilities = svm_model.predict_proba([flattened_features])[0]
-                            confidence_score = np.max(probabilities) * 100
-                        except (AttributeError, NotImplementedError):
-                            confidence_score = 0.0
+                prediction, confidence_score = self.mp_hg.predict_gesture(frame)
+                predicted_class = CATEGORIES[int(prediction)] if prediction is not None else None
 
             current_time = time()
             
@@ -186,6 +119,7 @@ class GestureWorker(QThread):
 
         # Cleanup hardware when running loop terminates
         cap.release()
+        self.mp_hg.detector.close()
         print("Camera hardware released safely.")
 
     def stop(self):
@@ -194,23 +128,15 @@ class GestureWorker(QThread):
 
 
 def main():
-    # Setup global app instance
     app, player = start_video_player()
-
-    # 2. Instantiate and connect the background worker
     worker = GestureWorker(player)
-    
-    # Securely connect the background signal to the media player's main thread function
     worker.trigger_play_pause.connect(player.play_pause_video)
-    
-    # 3. Start the background loop
     worker.start()
 
     # Ensure thread closes gracefully if the player GUI window is closed
     app.aboutToQuit.connect(worker.stop)
-
-    # 4. Start the main event processing loop
     sys.exit(app.exec_())
+
 
 if __name__ == "__main__":
     main()
