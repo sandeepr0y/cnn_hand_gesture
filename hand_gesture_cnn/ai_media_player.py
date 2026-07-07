@@ -1,14 +1,15 @@
+import os
 import sys
 import torch
 import cv2
+import pyautogui
 import torchvision.transforms.v2.functional as F
 from time import time
 
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from lib.nn import SimpleCNNv2
-from lib.mediapipe import HandGesture
-from media_player import start_video_player
+from lib.mediapipe import HandGesture, AirMouse
 
 # --- Configurations ---
 CATEGORIES = [
@@ -17,11 +18,20 @@ CATEGORIES = [
 ]
 GESTURE_MODEL = {
     0: "CNN Model (Image-based)",
-    1: "SVM Model (Landmark-based)"
+    1: "SVM Model (Landmark-based)",
+    2: "AirMouse Model (Landmark-based)"
 }
-MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model_new.pth"
-HAND_LANDMARKER_MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/hand_landmarker.task"
-SVM_MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/svm_gesture_model.pkl"
+MODEL_PATH = r"C:\Users\showe\OneDrive\Documents\my_workspace\capstone-handgesture\models\cnn_gesture_model_new.pth"
+HAND_LANDMARKER_MODEL_PATH = r"C:\Users\showe\OneDrive\Documents\my_workspace\capstone-handgesture\models\hand_landmarker.task"
+SVM_MODEL_PATH = r"C:\Users\showe\OneDrive\Documents\my_workspace\capstone-handgesture\models\svm_gesture_model.pkl"
+vlc_path = r"C:\Program Files\VideoLAN\VLC"
+
+if os.path.exists(vlc_path):
+    os.add_dll_directory(vlc_path)
+    # Also add to PATH just to be safe for older backend behaviors
+    os.environ['PATH'] = vlc_path + os.pathsep + os.environ['PATH']
+
+from media_player import start_video_player
 
 
 # 1. Create a worker thread class for your heavy camera & AI logic
@@ -34,6 +44,7 @@ class GestureWorker(QThread):
         self.player = player
         self.running = True
         self.mp_hg = None
+        self.mp_am = None
 
     def run(self):
         # Everything inside run() executes in the background thread
@@ -46,6 +57,7 @@ class GestureWorker(QThread):
         model = model.to(device).eval()
 
         self.mp_hg = HandGesture(HAND_LANDMARKER_MODEL_PATH, SVM_MODEL_PATH)
+        self.mp_am = AirMouse(HAND_LANDMARKER_MODEL_PATH)
 
         # Camera Setup
         camera_index = 0
@@ -64,6 +76,9 @@ class GestureWorker(QThread):
         previous_gesture = None
         time_threshold = 1.0  
         last_gesture_time = 0
+
+        predicted_class = None
+        confidence_score = 0.0
 
         # --- The while True loop now lives happily in the background ---
         while self.running:
@@ -97,9 +112,13 @@ class GestureWorker(QThread):
                     
                     predicted_class = CATEGORIES[predicted_idx.item()]
                     confidence_score = confidence.item() * 100
-            else:
+            elif gesture_model_id == 1:
+                # MediaPipe Hand Gesture (SVM)
                 prediction, confidence_score = self.mp_hg.predict_gesture(frame)
                 predicted_class = CATEGORIES[int(prediction)] if prediction is not None else None
+            else:
+                # MediaPipe AirMouse (Landmark-based)
+                self.mp_am.track_hand(frame)
 
             current_time = time()
             
@@ -120,6 +139,9 @@ class GestureWorker(QThread):
         # Cleanup hardware when running loop terminates
         cap.release()
         self.mp_hg.detector.close()
+        self.mp_am.detector.close()
+        if self.mp_am.is_clicking:
+            pyautogui.mouseUp()
         print("Camera hardware released safely.")
 
     def stop(self):

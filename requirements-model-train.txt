@@ -8,3 +8,4 @@ mediapipe
 pandas
 joblib
 scikit-learn
+pyautogui

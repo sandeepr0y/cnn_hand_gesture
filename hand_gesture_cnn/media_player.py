@@ -60,7 +60,7 @@ class VideoPlayer(QMainWindow):
 
         # Gesture recognition method dropdown
         self.combo_gesture_method = QComboBox()
-        for value, label in [(0, 'CNN'), (1, 'MediaPipe')]:
+        for value, label in [(0, 'CNN'), (1, 'MediaPipe Hand Gesture'), (2, 'MediaPipe AirMouse')]:
             self.combo_gesture_method.addItem(label, value)
         control_layout.addWidget(self.combo_gesture_method)
 
