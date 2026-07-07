@@ -13,7 +13,7 @@ CATEGORIES = [
     "Index Finger", "OK Sign", "Palm Moved", "C-Shape", "Down"
 ]
 # MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/simple_cnn_v2_gesture_model.pth"
-MODEL_PATH = "/home/sandeep/my_workspace/capsstone_project/models/cnn_gesture_model_new.pth"
+MODEL_PATH = r"C:\Users\KIIT\Music\cnnhandgesture\models\cnn_gesture_model_new.pth"
 window_name = "WSLg Real-Time Gesture Feed Test"
 
 

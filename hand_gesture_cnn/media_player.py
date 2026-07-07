@@ -1,9 +1,25 @@
 import sys
 import os
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton, 
-                             QHBoxLayout, QVBoxLayout, QFileDialog, QStyle)
+
+from PyQt5.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QWidget,
+    QPushButton,
+    QHBoxLayout,
+    QVBoxLayout,
+    QFileDialog,
+    QStyle,
+)
 from PyQt5.QtCore import QTimer
+
+# Add the 64-bit VLC installation directory
+os.add_dll_directory(r"C:\Program Files\VideoLAN\VLC")
+
 import vlc
+
+from PyQt5.QtCore import QTimer
+
 
 class VideoPlayer(QMainWindow):
     def __init__(self):
