@@ -10,3 +10,4 @@ joblib
 mediapipe
 scikit-learn
 pyautogui
+python-dotenv

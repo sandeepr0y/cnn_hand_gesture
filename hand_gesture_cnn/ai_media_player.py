@@ -5,11 +5,14 @@ import cv2
 import pyautogui
 import torchvision.transforms.v2.functional as F
 from time import time
+from dotenv import load_dotenv
 
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from lib.nn import SimpleCNNv2
 from lib.mediapipe import HandGesture, AirMouse
+
+load_dotenv()
 
 # --- Configurations ---
 CATEGORIES = [
@@ -21,10 +24,19 @@ GESTURE_MODEL = {
     1: "SVM Model (Landmark-based)",
     2: "AirMouse Model (Landmark-based)"
 }
-MODEL_PATH = r"C:\Users\showe\OneDrive\Documents\my_workspace\capstone-handgesture\models\cnn_gesture_model_new.pth"
-HAND_LANDMARKER_MODEL_PATH = r"C:\Users\showe\OneDrive\Documents\my_workspace\capstone-handgesture\models\hand_landmarker.task"
-SVM_MODEL_PATH = r"C:\Users\showe\OneDrive\Documents\my_workspace\capstone-handgesture\models\svm_gesture_model.pkl"
-vlc_path = r"C:\Program Files\VideoLAN\VLC"
+
+REQUIRED_ENV_VARS = ["MODEL_PATH", "HAND_LANDMARKER_MODEL_PATH", "SVM_MODEL_PATH"]
+missing_vars = [var for var in REQUIRED_ENV_VARS if not os.environ.get(var)]
+if missing_vars:
+    raise RuntimeError(
+        f"Missing required environment variable(s): {', '.join(missing_vars)}. "
+        "Copy .env.example to .env and fill in the paths."
+    )
+
+MODEL_PATH = os.environ["MODEL_PATH"]
+HAND_LANDMARKER_MODEL_PATH = os.environ["HAND_LANDMARKER_MODEL_PATH"]
+SVM_MODEL_PATH = os.environ["SVM_MODEL_PATH"]
+vlc_path = os.environ.get("VLC_PATH", r"C:\Program Files\VideoLAN\VLC")
 
 if os.path.exists(vlc_path):
     os.add_dll_directory(vlc_path)
