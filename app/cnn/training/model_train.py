@@ -1,4 +1,7 @@
 
+import os
+import sys
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -7,8 +10,12 @@ import torchvision.transforms.v2 as transforms
 import torchvision.transforms.v2.functional as F
 from tqdm import tqdm
 
-from lib import LeapGestureDataset
-from lib.nn import SimpleCNNv2
+# Allow running this script directly (`python app/cnn/training/model_train.py`)
+# by putting the repo root on sys.path so the `app` package resolves.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+
+from app.cnn import LeapGestureDataset
+from app.cnn.nn import SimpleCNNv2
 
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

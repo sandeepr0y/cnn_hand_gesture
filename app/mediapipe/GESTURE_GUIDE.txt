@@ -1,0 +1,167 @@
+================================================================
+ AI HUMAN COMPUTER INTERACTION -- GESTURE GUIDE
+================================================================
+
+This guide reflects the current gesture vocabulary in config/constants.py.
+The underlying classifier is a single model that recognizes 15 gesture
+classes (ids 0-14) every frame. Each mode independently reinterprets the
+same raw id -- e.g. id 8 means "drag" in Mouse mode but "submit" in
+Keyboard mode. This is intentional, not a bug.
+
+
+----------------------------------------------------------------
+1. MODES AND MODE-SWITCHING GESTURES (ids 10-14, frozen)
+----------------------------------------------------------------
+
+  id 10  ACTIVATE_MOUSE     -> enters Mouse Mode
+  id 11  ACTIVATE_DRAWING   -> enters Drawing Mode
+  id 12  ACTIVATE_KEYBOARD  -> enters Keyboard Mode
+  id 13  ACTIVATE_VOICE     -> enters Voice Mode
+  id 14  EXIT_MODE          -> returns to Idle (Normal) from any mode
+                               (pose retrained to be simpler than before)
+
+Mode-activation gestures only work from Idle -- you must EXIT_MODE before
+switching directly from one mode to another (e.g. Mouse -> Drawing is not
+allowed; go Mouse -> Idle -> Drawing). The one exception is Voice Mode:
+performing ACTIVATE_VOICE again *while already in Voice Mode* does not
+switch modes -- it starts a new listening round in the same conversation
+(see section 3).
+
+
+----------------------------------------------------------------
+2. INTERACTION GESTURES (ids 0-9, per-mode meaning)
+----------------------------------------------------------------
+
+  id | pose name     | Mouse Mode    | Drawing Mode  | Keyboard Mode | Voice Mode
+  ---|---------------|---------------|---------------|---------------|---------------
+   0 | Palm-A        |      --       | ERASE         |      --       | STOP_LISTENING
+   1 | Palm-B        | SCROLL_UP     |      --       | BACKSPACE     |      --
+   2 | L-Shape       |      --       | SAVE_CANVAS   | FINISH_WORD   |      --
+   3 | Fist          |      --       | CLEAR_CANVAS  | SPACE         |      --
+   4 | Fist-Moved    | LEFT_CLICK    |      --       |      --       |      --
+   5 | Thumb         | RIGHT_CLICK   |      --       |      --       |      --
+   6 | Index         |      --       | DRAW          | WRITE         |      --
+   7 | Point-Down    | SCROLL_DOWN   |      --       |      --       |      --
+   8 | Palm-C        | DRAG_HOLD     |      --       | SUBMIT        |      --
+   9 | C-Shape       | DOUBLE_CLICK  |      --       |      --       |      --
+
+Notes:
+- Mouse Mode has no "move" gesture -- the cursor tracks your wrist
+  continuously the whole time you're in Mouse Mode, regardless of what
+  gesture (if any) you're making with your fingers.
+- All 10 interaction ids (0-9) are now assigned a pose and an action in
+  at least one mode.
+
+
+----------------------------------------------------------------
+3. CONTINUOUS ("HOLD") vs DISCRETE ("ONE-SHOT") GESTURES
+----------------------------------------------------------------
+
+Continuous / hold-based -- fires every frame the pose is held, stops the
+instant it's lost, no debounce delay:
+  - DRAW      (Drawing Mode, Index pose)  -- pauses/resumes as you lift
+                                              and re-extend your finger
+  - ERASE     (Drawing Mode, Palm-A pose)
+  - WRITE     (Keyboard Mode, Index pose) -- same pause/resume behavior
+  - DRAG_HOLD (Mouse Mode, Palm-C pose)   -- object drops the instant the
+                                              pose is no longer recognized
+
+Discrete / one-shot -- requires 3 consecutive confirmed frames, then a
+0.3s cooldown before it can fire again:
+  - LEFT_CLICK, RIGHT_CLICK, DOUBLE_CLICK, SCROLL_UP, SCROLL_DOWN
+  - CLEAR_CANVAS, SAVE_CANVAS
+  - BACKSPACE, SPACE, FINISH_WORD, SUBMIT
+  - STOP_LISTENING
+  - All mode-activation / EXIT_MODE gestures
+
+
+----------------------------------------------------------------
+4. VOICE MODE FLOW
+----------------------------------------------------------------
+
+  1. Perform ACTIVATE_VOICE (id 13) from Idle -> enters Voice Mode and
+     immediately starts listening. No gesture needed to start recording.
+  2. Speak your question.
+  3. Perform the Palm-A pose (id 0, STOP_LISTENING) -> recording stops,
+     is transcribed, sent to the local LLM, and the reply is spoken back.
+     This runs in the background so the camera/gesture detection keeps
+     working while you wait for the reply.
+  4. To ask a follow-up question in the SAME conversation (the LLM
+     remembers what was said before), perform ACTIVATE_VOICE (id 13)
+     again -- this restarts listening without leaving Voice Mode. Repeat
+     steps 2-4 as many times as you like.
+  5. Perform EXIT_MODE (id 14) to leave Voice Mode -- this ends the
+     conversation and clears its history. The next ACTIVATE_VOICE starts
+     a brand-new conversation.
+
+
+----------------------------------------------------------------
+5. RETRAINING THE CLASSIFIER (step-by-step)
+----------------------------------------------------------------
+
+DONE ALREADY: id 14 (Exit Mode) has been freshly collected, merged, and
+the classifier retrained on it.
+
+NEXT STEP (in progress): ids 4 (Fist-Moved / Left Click), 5 (Thumb /
+Right Click), and 9 (C-Shape / Double Click) have been cleared of their
+old data and are ready to be (re)collected with these specific new poses.
+Run (from the repo root):
+
+    python app/mediapipe/dataset_tools/collect_new_gestures.py
+
+and hold down A (id 4, Fist-Moved), B (id 5, Thumb), or C (id 9, C-Shape)
+to record ~500 samples each. Press Q to quit. The model is NOT yet
+retrained on this -- do that only after collection is complete (step 3
+below), otherwise the classifier will simply be missing ids 4/5/9.
+
+STILL OUTSTANDING AFTER THAT: ids 0, 1, 2, 3, 6, 7, 8 (Palm-A, Palm-B,
+L-Shape, Fist, Index, Point-Down, Palm-C) still hold data collected
+before this pose vocabulary existed -- the physical poses trained for
+those ids were never verified against the names/meanings in section 2.
+To fix that, follow these steps, in order:
+
+  1. Back up/remove datasets/hand_gestures_dataset.csv, OR (safer, and
+     what collect_new_gestures.py does for a subset of ids) use a script
+     that strips only the specific ids you're about to re-record before
+     collecting, so ids you've already verified aren't disturbed.
+     (collect_data.py resumes from existing per-class counts -- if a
+     class already shows "FULL" it will refuse to record new samples for
+     that class until its old rows are cleared.)
+
+  2. Run app/mediapipe/dataset_tools/collect_data.py (from the repo root).
+     Hold each pose steady while pressing its digit key (0,1,2,3,6,7,8) to
+     record ~500 samples per class. Use the pose table in section 2 above
+     -- make sure the SAME pose is used consistently for a given id
+     across sessions.
+
+  3. Run app/mediapipe/merge_datasets.py (from the repo root) to rebuild
+     datasets/merged_dataset.csv from the fresh data.
+
+  4. Run app/mediapipe/dataset_tools/train_andcompare.py (from the repo
+     root). This reads merged_dataset.csv and saves the trained SVM/Random
+     Forest models directly to models/svm_gesture_model.pkl and
+     models/random_forest_gesture_model.pkl -- the exact paths
+     core/classifier.py loads at runtime, so no manual copying is needed.
+
+  5. Run app/mediapipe/dataset_tools/realtime_test.py (from the repo root)
+     and hold each pose in front of the camera to confirm the predicted
+     gesture id and confidence match what you expect from the table in
+     section 2.
+
+
+----------------------------------------------------------------
+6. ONE-TIME MANUAL SETUP (run these yourself -- not automated)
+----------------------------------------------------------------
+
+Air Keyboard now reads handwritten words with a local vision model
+(moondream) instead of Tesseract OCR, via Ollama:
+
+    ollama pull moondream
+
+Voice Mode's text LLM (spelling correction, tool calls, conversation)
+uses gemma2:2b -- confirm it's already pulled:
+
+    ollama pull gemma2:2b
+
+Both models run fully offline once pulled; `ollama serve` must be running
+for either to work.

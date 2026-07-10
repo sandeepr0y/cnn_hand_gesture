@@ -151,6 +151,12 @@ activemq-data/
 .envrc
 .venv
 .modeltrain
+.aihci
+
+# Leftover pre-restructure directory (superseded by app/mediapipe/ -- see
+# PROJECT_DOCUMENTATION.md section 12). Contains only stale venvs, macOS
+# AppleDouble junk, and an unreviewed zip; nothing here should be tracked.
+/AI_HCI/
 env/
 venv/
 ENV/

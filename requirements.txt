@@ -1,3 +1,12 @@
+# IMPORTANT: `mediapipe` pulls in `opencv-contrib-python` (a full,
+# highgui/Qt-enabled OpenCV build) as a transitive dependency. That
+# conflicts with `opencv-python-headless` below in the exact way
+# documented in PROJECT_DOCUMENTATION.md section 2 (two Qt GUI stacks in
+# one process -- PyQt5 + OpenCV's bundled Qt). After `pip install -r
+# requirements.txt`, always run:
+#   pip uninstall -y opencv-contrib-python opencv-python-headless
+#   pip install --no-deps opencv-python-headless
+# to guarantee only the headless build's files are present.
 --extra-index-url https://download.pytorch.org/whl/cu124
 torch
 torchvision
@@ -11,3 +20,9 @@ mediapipe
 scikit-learn
 pyautogui
 python-dotenv
+pandas
+ollama
+faster-whisper
+pyttsx3
+sounddevice
+pynput

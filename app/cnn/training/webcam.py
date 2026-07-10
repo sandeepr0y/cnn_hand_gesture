@@ -1,10 +1,15 @@
 import cv2
+import os
 import sys
 import torch
 import torchvision.transforms.v2.functional as F
 import numpy as np
 
-from lib.nn import SimpleCNNv2
+# Allow running this script directly (`python app/cnn/training/webcam.py`) by
+# putting the repo root on sys.path so the `app` package resolves.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+
+from app.cnn.nn import SimpleCNNv2
 
 
 # Map your category indices back to readable human text strings
