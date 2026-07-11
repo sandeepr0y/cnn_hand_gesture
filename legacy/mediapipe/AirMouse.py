@@ -40,7 +40,7 @@ class AirMouse(object):
         self.prev_y = 0
         self.smoothing_factor = 0.25 
         self.PAD_X, self.PAD_Y = 120, 90
-        self.SENSITIVITY_BOOST = 1.25  
+        self.SENSITIVITY_BOOST = 2
         self.CLICK_THRESHOLD = 30
     
     def track_hand(self, frame: np.ndarray):

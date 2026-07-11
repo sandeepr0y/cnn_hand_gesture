@@ -1,17 +1,22 @@
-# IMPORTANT: `mediapipe` pulls in `opencv-contrib-python` (a full,
-# highgui/Qt-enabled OpenCV build) as a transitive dependency. That
-# conflicts with `opencv-python-headless` below in the exact way
-# documented in PROJECT_DOCUMENTATION.md section 2 (two Qt GUI stacks in
-# one process -- PyQt5 + OpenCV's bundled Qt). After `pip install -r
-# requirements.txt`, always run:
-#   pip uninstall -y opencv-contrib-python opencv-python-headless
-#   pip install --no-deps opencv-python-headless
-# to guarantee only the headless build's files are present.
+# The ONE and ONLY environment for this project: the production app
+# (main.py), CNN training/data-collection (app/cnn/training/), and the
+# MediaPipe dataset tools (app/mediapipe/dataset_tools/) all run from this
+# single venv. See PROJECT_DOCUMENTATION.md section 3 for the history --
+# a full, GUI-enabled OpenCV build was once assumed to conflict with
+# PyQt5's Qt runtime in the same process, which is why this project used
+# to split CNN/MediaPipe training into separate `opencv-python`-only
+# venvs. Verified empirically: this OpenCV build's GUI backend is
+# WIN32UI, not Qt, so there is no conflict -- `cv2.imshow` (needed by the
+# dataset-collection/training scripts) and PyQt5 (needed by main.py)
+# coexist fine in one process. If a future `opencv-python` release
+# switches back to a Qt-based GUI backend, re-check this before trusting
+# `cv2.imshow` and PyQt5 together again (`cv2.getBuildInformation()`,
+# look for the "GUI:" line).
 --extra-index-url https://download.pytorch.org/whl/cu124
 torch
 torchvision
 torchaudio
-opencv-python-headless
+opencv-python
 tqdm
 PyQt5
 python-vlc
@@ -26,3 +31,4 @@ faster-whisper
 pyttsx3
 sounddevice
 pynput
+pytest

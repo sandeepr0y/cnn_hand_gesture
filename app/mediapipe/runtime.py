@@ -167,14 +167,12 @@ def _dispatch_discrete(
             drawing_engine.save_canvas()
 
     elif mode_manager.is_keyboard():
-        if command == "FINISH_WORD":
-            air_keyboard.finish_word()
+        if command == "ENTER":
+            air_keyboard.enter()
         elif command == "BACKSPACE":
             air_keyboard.backspace()
-        elif command == "SPACE":
-            air_keyboard.add_space()
-        elif command == "SUBMIT":
-            air_keyboard.submit_to_llm()
+        elif command == "REDO":
+            air_keyboard.redo()
 
     elif mode_manager.is_voice():
         if command == "STOP_LISTENING":

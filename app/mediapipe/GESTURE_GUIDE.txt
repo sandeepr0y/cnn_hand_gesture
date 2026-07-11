@@ -3,10 +3,14 @@
 ================================================================
 
 This guide reflects the current gesture vocabulary in config/constants.py.
-The underlying classifier is a single model that recognizes 15 gesture
-classes (ids 0-14) every frame. Each mode independently reinterprets the
-same raw id -- e.g. id 8 means "drag" in Mouse mode but "submit" in
-Keyboard mode. This is intentional, not a bug.
+The underlying classifier is a single model that recognizes 19 gesture
+classes every frame. Each mode independently reinterprets the same raw
+base-pose id -- e.g. id 0 (Palm) means "scroll up" in Mouse mode but
+"enter" in Keyboard mode. This is intentional, not a bug.
+
+Retrained from scratch 2026-07 via
+app/mediapipe/dataset_tools/register_gestures.py (500 samples/class,
+9,500 rows total) and app/mediapipe/dataset_tools/train_andcompare.py.
 
 
 ----------------------------------------------------------------
@@ -18,71 +22,84 @@ Keyboard mode. This is intentional, not a bug.
   id 12  ACTIVATE_KEYBOARD  -> enters Keyboard Mode
   id 13  ACTIVATE_VOICE     -> enters Voice Mode
   id 14  EXIT_MODE          -> returns to Idle (Normal) from any mode
-                               (pose retrained to be simpler than before)
 
 Mode-activation gestures only work from Idle -- you must EXIT_MODE before
 switching directly from one mode to another (e.g. Mouse -> Drawing is not
 allowed; go Mouse -> Idle -> Drawing). The one exception is Voice Mode:
 performing ACTIVATE_VOICE again *while already in Voice Mode* does not
 switch modes -- it starts a new listening round in the same conversation
-(see section 3).
+(see section 4).
 
 
 ----------------------------------------------------------------
-2. INTERACTION GESTURES (ids 0-9, per-mode meaning)
+2. BASE POSES (ids 0-9, per-mode meaning)
 ----------------------------------------------------------------
 
   id | pose name     | Mouse Mode    | Drawing Mode  | Keyboard Mode | Voice Mode
   ---|---------------|---------------|---------------|---------------|---------------
-   0 | Palm-A        |      --       | ERASE         |      --       | STOP_LISTENING
-   1 | Palm-B        | SCROLL_UP     |      --       | BACKSPACE     |      --
-   2 | L-Shape       |      --       | SAVE_CANVAS   | FINISH_WORD   |      --
-   3 | Fist          |      --       | CLEAR_CANVAS  | SPACE         |      --
-   4 | Fist-Moved    | LEFT_CLICK    |      --       |      --       |      --
-   5 | Thumb         | RIGHT_CLICK   |      --       |      --       |      --
-   6 | Index         |      --       | DRAW          | WRITE         |      --
-   7 | Point-Down    | SCROLL_DOWN   |      --       |      --       |      --
-   8 | Palm-C        | DRAG_HOLD     |      --       | SUBMIT        |      --
-   9 | C-Shape       | DOUBLE_CLICK  |      --       |      --       |      --
+   0 | Palm          | SCROLL_UP     | ERASE         | ENTER         | STOP_LISTENING
+   1 | L-Shape       |      --       | SAVE_CANVAS   |      --       |      --
+   2 | Fist          |      --       | CLEAR_CANVAS  | REDO          |      --
+   3 | Fist Moved    |      --       |      --       |      --       |      --
+   4 | Thumb         |      --       |      --       |      --       |      --
+   5 | Index         |      --       | DRAW          | WRITE         |      --
+   6 | OK            |      --       |      --       |      --       |      --
+   7 | Palm Moved    |      --       |      --       | BACKSPACE     |      --
+   8 | C-Shape       |      --       |      --       |      --       |      --
+   9 | Down          | SCROLL_DOWN   |      --       |      --       |      --
 
-Notes:
-- Mouse Mode has no "move" gesture -- the cursor tracks your wrist
-  continuously the whole time you're in Mouse Mode, regardless of what
-  gesture (if any) you're making with your fingers.
-- All 10 interaction ids (0-9) are now assigned a pose and an action in
-  at least one mode.
+Note: Palm (id 0) is the most-reused pose -- 4 different meanings across
+the 4 modes. Ids 3, 4, 6, 8 are trained and classified but not currently
+wired to an action in any mode (reserved for future actions).
 
 
 ----------------------------------------------------------------
-3. CONTINUOUS ("HOLD") vs DISCRETE ("ONE-SHOT") GESTURES
+3. NEW MOUSE-ONLY GESTURES (ids 15-18, trained specifically for clicks)
+----------------------------------------------------------------
+
+  id 15  LEFT_CLICK    (Mouse Mode only)
+  id 16  RIGHT_CLICK   (Mouse Mode only)
+  id 17  DOUBLE_CLICK  (Mouse Mode only)
+  id 18  DRAG_HOLD     (Mouse Mode only -- hold to drag, release to drop)
+
+These are distinct poses from the base 0-9 set, trained only for Mouse
+Mode -- they have no meaning in any other mode.
+
+Mouse Mode has no "move" gesture -- the cursor tracks your wrist
+continuously the whole time you're in Mouse Mode, regardless of what
+gesture (if any) you're making with your fingers.
+
+
+----------------------------------------------------------------
+4. CONTINUOUS ("HOLD") vs DISCRETE ("ONE-SHOT") GESTURES
 ----------------------------------------------------------------
 
 Continuous / hold-based -- fires every frame the pose is held, stops the
 instant it's lost, no debounce delay:
   - DRAW      (Drawing Mode, Index pose)  -- pauses/resumes as you lift
                                               and re-extend your finger
-  - ERASE     (Drawing Mode, Palm-A pose)
+  - ERASE     (Drawing Mode, Palm pose)
   - WRITE     (Keyboard Mode, Index pose) -- same pause/resume behavior
-  - DRAG_HOLD (Mouse Mode, Palm-C pose)   -- object drops the instant the
+  - DRAG_HOLD (Mouse Mode, id 18)         -- object drops the instant the
                                               pose is no longer recognized
 
 Discrete / one-shot -- requires 3 consecutive confirmed frames, then a
 0.3s cooldown before it can fire again:
   - LEFT_CLICK, RIGHT_CLICK, DOUBLE_CLICK, SCROLL_UP, SCROLL_DOWN
   - CLEAR_CANVAS, SAVE_CANVAS
-  - BACKSPACE, SPACE, FINISH_WORD, SUBMIT
+  - BACKSPACE, REDO, ENTER
   - STOP_LISTENING
   - All mode-activation / EXIT_MODE gestures
 
 
 ----------------------------------------------------------------
-4. VOICE MODE FLOW
+5. VOICE MODE FLOW
 ----------------------------------------------------------------
 
   1. Perform ACTIVATE_VOICE (id 13) from Idle -> enters Voice Mode and
      immediately starts listening. No gesture needed to start recording.
   2. Speak your question.
-  3. Perform the Palm-A pose (id 0, STOP_LISTENING) -> recording stops,
+  3. Perform the Palm pose (id 0, STOP_LISTENING) -> recording stops,
      is transcribed, sent to the local LLM, and the reply is spoken back.
      This runs in the background so the camera/gesture detection keeps
      working while you wait for the reply.
@@ -96,70 +113,84 @@ Discrete / one-shot -- requires 3 consecutive confirmed frames, then a
 
 
 ----------------------------------------------------------------
-5. RETRAINING THE CLASSIFIER (step-by-step)
+6. KEYBOARD MODE FLOW
 ----------------------------------------------------------------
 
-DONE ALREADY: id 14 (Exit Mode) has been freshly collected, merged, and
-the classifier retrained on it.
+  1. Perform ACTIVATE_KEYBOARD (id 12) from Idle -> enters Keyboard Mode.
+  2. Hold the Index pose (WRITE) and trace a word in the air with your
+     fingertip -- lift/re-extend your finger to pause/resume the stroke
+     within the same word.
+  3. Perform the Palm pose (id 0, ENTER) -> the drawn strokes are cropped,
+     read by the local vision LLM (moondream), spelling-corrected by the
+     local text LLM (gemma2:2b), and typed immediately into whichever
+     window has OS focus. One ENTER gesture commits one word -- there is
+     no separate "submit the whole sentence" step; type your next word
+     and ENTER again.
+  4. Palm Moved (id 7, BACKSPACE) deletes the most recently typed word
+     with real backspace keystrokes (so it removes it from whatever's on
+     screen, not just this tool's own memory) and remembers it.
+  5. Fist (id 2, REDO) retypes the word most recently removed by
+     BACKSPACE. Only meaningful right after a BACKSPACE -- performing a
+     new ENTER clears the redo history.
+  6. Perform EXIT_MODE (id 14) to leave Keyboard Mode -- this clears the
+     tool's own word history and redo stack (it does not undo anything
+     already typed into other windows).
 
-NEXT STEP (in progress): ids 4 (Fist-Moved / Left Click), 5 (Thumb /
-Right Click), and 9 (C-Shape / Double Click) have been cleared of their
-old data and are ready to be (re)collected with these specific new poses.
-Run (from the repo root):
 
-    python app/mediapipe/dataset_tools/collect_new_gestures.py
+----------------------------------------------------------------
+7. RETRAINING THE CLASSIFIER FROM SCRATCH
+----------------------------------------------------------------
 
-and hold down A (id 4, Fist-Moved), B (id 5, Thumb), or C (id 9, C-Shape)
-to record ~500 samples each. Press Q to quit. The model is NOT yet
-retrained on this -- do that only after collection is complete (step 3
-below), otherwise the classifier will simply be missing ids 4/5/9.
+Use app/mediapipe/dataset_tools/register_gestures.py for a full,
+from-scratch retrain of all 19 gestures in one session -- it replaced the
+older collect_data.py / collect_new_gestures.py / merge_datasets.py
+multi-step workflow for this vocabulary (those scripts still exist and
+still work for other datasets, but register_gestures.py is what produced
+the currently-loaded model).
 
-STILL OUTSTANDING AFTER THAT: ids 0, 1, 2, 3, 6, 7, 8 (Palm-A, Palm-B,
-L-Shape, Fist, Index, Point-Down, Palm-C) still hold data collected
-before this pose vocabulary existed -- the physical poses trained for
-those ids were never verified against the names/meanings in section 2.
-To fix that, follow these steps, in order:
+  1. python app/mediapipe/dataset_tools/register_gestures.py --fresh
+     (from the repo root, in the project's single .venv -- see
+     PROJECT_DOCUMENTATION.md section 3). Archives any existing dataset
+     CSVs with a timestamp suffix, then starts a brand-new
+     datasets/merged_dataset.csv.
 
-  1. Back up/remove datasets/hand_gestures_dataset.csv, OR (safer, and
-     what collect_new_gestures.py does for a subset of ids) use a script
-     that strips only the specific ids you're about to re-record before
-     collecting, so ids you've already verified aren't disturbed.
-     (collect_data.py resumes from existing per-class counts -- if a
-     class already shows "FULL" it will refuse to record new samples for
-     that class until its old rows are cleared.)
+  2. Hold each key from sections 1-3 above while holding its pose steady
+     to record ~500 samples per gesture. The on-screen dashboard tracks
+     progress per gesture. Press 'q' to quit -- progress is saved, and
+     re-running WITHOUT --fresh resumes from where you left off.
 
-  2. Run app/mediapipe/dataset_tools/collect_data.py (from the repo root).
-     Hold each pose steady while pressing its digit key (0,1,2,3,6,7,8) to
-     record ~500 samples per class. Use the pose table in section 2 above
-     -- make sure the SAME pose is used consistently for a given id
-     across sessions.
-
-  3. Run app/mediapipe/merge_datasets.py (from the repo root) to rebuild
-     datasets/merged_dataset.csv from the fresh data.
-
-  4. Run app/mediapipe/dataset_tools/train_andcompare.py (from the repo
-     root). This reads merged_dataset.csv and saves the trained SVM/Random
-     Forest models directly to models/svm_gesture_model.pkl and
+  3. python app/mediapipe/dataset_tools/train_andcompare.py (from the
+     repo root). Trains and compares SVM vs. Random Forest, prints
+     accuracy + a full classification report for each, and saves both
+     directly to models/svm_gesture_model.pkl and
      models/random_forest_gesture_model.pkl -- the exact paths
-     core/classifier.py loads at runtime, so no manual copying is needed.
+     core/classifier.py loads at runtime, so no manual copying is
+     needed. A best_gesture_model.pkl copy is also saved for reference,
+     but config.ACTIVE_MODEL = "svm" means the running app always loads
+     the SVM specifically, regardless of which one wins the comparison.
 
-  5. Run app/mediapipe/dataset_tools/realtime_test.py (from the repo root)
-     and hold each pose in front of the camera to confirm the predicted
-     gesture id and confidence match what you expect from the table in
-     section 2.
+  4. python app/mediapipe/dataset_tools/realtime_test.py (from the repo
+     root) and hold each pose in front of the camera to confirm the
+     predicted gesture id and confidence match what you expect from the
+     tables above.
+
+To re-collect only a handful of specific ids (e.g. one pose turned out
+inconsistent) rather than the whole vocabulary, collect_data.py /
+collect_new_gestures.py are still the lighter-weight tools -- they
+resume from existing per-class counts and can target a subset of ids.
 
 
 ----------------------------------------------------------------
-6. ONE-TIME MANUAL SETUP (run these yourself -- not automated)
+8. ONE-TIME MANUAL SETUP (run these yourself -- not automated)
 ----------------------------------------------------------------
 
-Air Keyboard now reads handwritten words with a local vision model
-(moondream) instead of Tesseract OCR, via Ollama:
+Air Keyboard reads handwritten words with a local vision model
+(moondream), via Ollama:
 
     ollama pull moondream
 
-Voice Mode's text LLM (spelling correction, tool calls, conversation)
-uses gemma2:2b -- confirm it's already pulled:
+Keyboard Mode's spelling correction and Voice Mode's conversation both
+use gemma2:2b -- confirm it's already pulled:
 
     ollama pull gemma2:2b
 

@@ -222,3 +222,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+media/
+app/mediapipe/assets/saved_drawings/
+app/mediapipe/datasets/

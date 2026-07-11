@@ -43,21 +43,17 @@ cnnhandgesture/
 
 ---
 
-## 3. Why separate virtual environments?
+## 3. One virtual environment
 
-The project keeps **several separate Python environments**, each existing for a specific, deliberate reason:
+The whole project — the production app (`main.py`), CNN training/data-collection (`app/cnn/training/`), and the MediaPipe dataset tools (`app/mediapipe/dataset_tools/`) — runs from a single root `.venv`. `pip install -r requirements.txt` is the only environment setup this project needs.
 
-| Environment | Location | Used for | Key dependency |
-|---|---|---|---|
-| `.venv` (production) | repo root | Running `main.py` — **both** the CNN backend and the MediaPipe/AI-HCI backend run inside this one process/env | `opencv-python-headless`, plus the AI-HCI engine's runtime deps (`mediapipe`, `scikit-learn`, `ollama`, `faster-whisper`, `pyttsx3`, `sounddevice`, `pynput`, `pandas`) |
-| `.modeltrain` (training / data collection) | repo root | Training the CNN (`app/cnn/training/model_train.py`), collecting image datasets (`app/cnn/training/capture_images.py`), the standalone CNN demo (`app/cnn/training/webcam.py`) | `opencv-python` (full) |
-| a fresh venv under `app/mediapipe/` | `app/mediapipe/` | `app/mediapipe/dataset_tools/` — collecting/merging SVM training data, training/benchmarking the SVM & Random Forest, live-testing a freshly retrained model | `opencv-python` (full); see `app/mediapipe/requirements.txt` |
+**Why this wasn't always true:** the production app's GUI is built with **PyQt5**, which owns the Qt event loop and the application's window. OpenCV's *full* package (`opencv-python`) bundles its own GUI backend (`highgui`) so that `cv2.imshow()`, trackbars, and mouse callbacks work — and on some OpenCV builds, that backend is itself Qt-based, which risks **two Qt runtimes loaded in the same process** (window/event-loop clashes, crashes, DLL conflicts). For a long time this project avoided the risk entirely by never installing a GUI-enabled OpenCV alongside PyQt5: the production env used `opencv-python-headless` (no GUI code at all), and anything needing `cv2.imshow` — CNN training/data-collection, MediaPipe's `dataset_tools/` — ran in its own separate venv with the full package instead. That's why, historically, this repo had a `.modeltrain` venv and a second venv under `app/mediapipe/`.
 
-**Why the production env can't have a GUI-enabled OpenCV:** the production app's GUI is built with **PyQt5**, which owns the Qt event loop and the application's window. OpenCV's *full* package (`opencv-python`) bundles its own GUI backend (`highgui`, typically Qt-based) so that `cv2.imshow()`, `cv2.namedWindow()`, trackbars, and mouse callbacks work. Having **two Qt-based GUI stacks loaded in the same process** (PyQt5's Qt + OpenCV's bundled Qt) causes conflicts — window/event-loop clashes, crashes, or DLL conflicts. The fix: the production env installs **`opencv-python-headless`**, which strips out `highgui`/GUI bindings entirely, so OpenCV is used purely for frame capture and image processing, with PyQt5 as the only GUI in the process.
+**Why one venv is fine now:** checked empirically (`cv2.getBuildInformation()`) — the `opencv-python` build currently in use has a **WIN32UI** GUI backend, not a Qt-based one. There's no second Qt runtime to conflict with, so `cv2.imshow` (needed by `app/cnn/training/*.py` and `app/mediapipe/dataset_tools/*.py`) and PyQt5 (needed by `main.py`) coexist in the same process without issue — verified by launching `main.py` with the full `opencv-python` package installed and confirming the window opens with no crash, alongside the full test suite. If a future `opencv-python` release switches back to a Qt-based GUI backend, re-check this before trusting the two together again.
 
-**This is exactly why the MediaPipe/AI-HCI backend's live preview is an embedded `QLabel` panel, not a second `cv2.imshow` window** (see §5, Mode 1) — the same Qt-conflict reasoning that motivated `opencv-python-headless` in the first place also rules out `app/mediapipe`'s original `cv2.imshow`-based display once it's running inside the same process as PyQt5.
+**Why the MediaPipe/AI-HCI backend's live preview is still an embedded `QLabel` panel, not a `cv2.imshow` window** (see §5, Mode 1): independent of the Qt-conflict question, a bare `cv2.imshow` window is a second, unmanaged OS window outside Qt's layout — worse UX than a panel embedded in the player window itself. That design choice stands regardless of which OpenCV build is installed.
 
-**Why the training/data-collection scripts stay in their own envs:** `app/cnn/training/*.py` and `app/mediapipe/dataset_tools/*.py` all need `cv2.imshow`-based GUI windows for live preview, trackbars, and manual data labeling — and they're run standalone, with no PyQt5 involved — so they use the **full `opencv-python`** package in their own separate environments. `.gitignore` excludes all of `.venv`, `.modeltrain`, and any venv created under `app/mediapipe/` — disposable, machine-specific environments, not version-controlled.
+`requirements-model-train.txt` and `app/mediapipe/requirements.txt` document the narrower per-purpose dependency sets from that earlier multi-venv era; they're superseded by the root `requirements.txt` and no longer needed, but are left in place for reference. `.gitignore` excludes `.venv` — a disposable, machine-specific environment, not version-controlled.
 
 ---
 
@@ -164,7 +160,7 @@ The project keeps **several separate Python environments**, each existing for a 
 
 1. **`HandDetector`** (`app/mediapipe/core/detector.py`) — MediaPipe HandLandmarker (Tasks API), returns 21 (x, y, z) landmarks.
 2. **`FeatureEngineer`** — normalizes to a wrist-origin, wrist-to-middle-knuckle-scaled 63-d feature vector.
-3. **`GestureClassifier`** — an SVM (or Random Forest / "best", per `app/mediapipe/config/constants.py`'s `ACTIVE_MODEL`) predicts one of 15 gesture ids (0–14) plus a confidence score and top-k predictions.
+3. **`GestureClassifier`** — an SVM (or Random Forest / "best", per `app/mediapipe/config/constants.py`'s `ACTIVE_MODEL`) predicts one of 19 gesture ids (0–18: 10 base poses, 5 mode-activation, 4 new mouse-only click/drag poses) plus a confidence score and top-k predictions.
 4. **`GestureMapper`** — applies its own independent stability-frame + cooldown debounce (see §6) and turns a raw gesture id + current sub-mode into a command string.
 5. **`ModeManager`** — a strict single-active-sub-mode FSM: Idle / Mouse / Drawing / Keyboard / Voice. Ids 10–14 are frozen, global mode-switch gestures; ids 0–9 are reinterpreted per sub-mode (the full table lives in `app/mediapipe/GESTURE_GUIDE.txt` — not duplicated here, since it's generated to track `app/mediapipe/config/constants.py` directly).
 6. **Mouse / Drawing / Air-Keyboard / Voice modules** — execute the mapped command: move/click/scroll/drag the OS cursor, draw/erase/save a canvas overlay, air-write letters that get read by a local vision LLM (`moondream` via Ollama) and spelling-corrected by a local text LLM (`gemma2:2b`) before being typed into whatever window has OS focus, or run a full listen→transcribe (faster-whisper)→LLM reply→speak (pyttsx3) voice conversation.
@@ -231,7 +227,7 @@ Both are the same debounce *concept* — the noisy-physical-button pattern appli
 
 ---
 
-## 8. Data & training pipeline (CNN) (run in `.modeltrain`, not at inference time)
+## 8. Data & training pipeline (CNN) (offline, not run at inference time)
 
 ```
 Kaggle hand-gesture dataset (LeapGestRecog: infra-red/greyscale hand images,
@@ -292,16 +288,16 @@ For the SVM landmark pipeline, data collection/training lives entirely inside `a
 
 ## 11. Setup / running it
 
-**Production app:**
-1. Create/activate the root `.venv`, then `pip install -r requirements.txt` (includes both the CNN backend's deps and the MediaPipe/AI-HCI engine's runtime deps: `mediapipe`, `scikit-learn`, `ollama`, `faster-whisper`, `pyttsx3`, `sounddevice`, `pynput`, `pandas`, `joblib`). Follow the `opencv-contrib-python` vs. `opencv-python-headless` note at the top of `requirements.txt` — `mediapipe` pulls in a full, GUI-enabled OpenCV build as a transitive dependency, which must be removed in favor of the headless build for the reasons in §3.
+**Everything — production app, CNN training, MediaPipe dataset tools — uses the one root `.venv`:**
+1. Create/activate the root `.venv`, then `pip install -r requirements.txt` (the CNN backend's deps, the MediaPipe/AI-HCI engine's runtime deps, and the training/data-collection tools' deps, all in one file — see §3).
 2. Copy `.env.example` to `.env` and fill in `MODEL_PATH` (and `VLC_PATH` if VLC isn't installed at the default location) — this is the only environment variable the app requires.
 3. For MediaPipe mode: confirm `app/mediapipe/models/hand_landmarker.task` and `app/mediapipe/models/svm_gesture_model.pkl` exist, and that a local Ollama server is running with both models pulled: `ollama pull gemma2:2b`, `ollama pull moondream`. Voice and Air-Keyboard sub-modes won't work without this; the rest of the app (CNN mode, and MediaPipe's Mouse/Drawing sub-modes) works without Ollama at all.
 4. Run `python main.py` from the repo root.
 5. In the app: click **Open Files** to load a playlist, pick **CNN** to toggle Play/Pause with L-Shape/Thumb, or pick **MediaPipe** to enable the full AI-HCI engine (a preview panel appears; use the mode-activation gestures in `app/mediapipe/GESTURE_GUIDE.txt` to enter Mouse/Drawing/Keyboard/Voice sub-modes).
 
-**Model training / data collection:**
-1. CNN: create/activate `.modeltrain`, `pip install -r requirements-model-train.txt`; run `python app/cnn/training/capture_images.py` or `python app/cnn/training/model_train.py` from the repo root.
-2. MediaPipe/SVM: create a fresh venv (e.g. `app/mediapipe/.venv`) and `pip install -r app/mediapipe/requirements.txt`, then run `app/mediapipe/dataset_tools/*.py` scripts from the repo root — see `app/mediapipe/GESTURE_GUIDE.txt` §5 for the exact retrain sequence. These write directly to `app/mediapipe/models/svm_gesture_model.pkl` / `random_forest_gesture_model.pkl`, the exact paths the production app's MediaPipe backend loads from — no manual copying needed.
+**Model training / data collection** (same `.venv`, no separate environment needed):
+1. CNN: `python app/cnn/training/capture_images.py` or `python app/cnn/training/model_train.py` from the repo root.
+2. MediaPipe/SVM: `python app/mediapipe/dataset_tools/register_gestures.py --fresh` to collect a full gesture vocabulary from scratch (see its module docstring), or the individual `app/mediapipe/dataset_tools/*.py` scripts for targeted re-collection — see `app/mediapipe/GESTURE_GUIDE.txt` §5. These write directly to `app/mediapipe/models/svm_gesture_model.pkl` / `random_forest_gesture_model.pkl`, the exact paths the production app's MediaPipe backend loads from — no manual copying needed.
 
 ---
 
@@ -314,4 +310,5 @@ For the SVM landmark pipeline, data collection/training lives entirely inside `a
 - `cheetcode.txt` retains the old WSL USB-passthrough (`usbipd`) command reference from the original proposal's development setup.
 - `models/` (repo root, CNN backend) contains multiple saved checkpoints across iterations: `cnn_gesture_model.pth`, `cnn_gesture_model_new.pth` (current, used by the app), `simple_cnn_v2_gesture_model.pth`. It also still contains `hand_landmarker.task` and `svm_gesture_model.pkl` from before the AI-HCI merge — these are now unused duplicates of the copies under `app/mediapipe/models/` (the ones actually loaded), left in place rather than deleted.
 - `app/mediapipe/GESTURE_GUIDE.txt` is the authoritative, up-to-date reference for the MediaPipe backend's full gesture vocabulary, mode-switching rules, continuous-vs-discrete debounce behavior, and one-time Ollama setup steps — intentionally not duplicated in this document so it can't drift out of sync with `app/mediapipe/config/constants.py`.
-- The old `hand_gesture_cnn/` and `AI_HCI/` directories may still contain leftover, non-code cruft not carried over by the restructure: `AI_HCI/legacy/` (confirmed macOS AppleDouble metadata junk, not real files), `AI_HCI/.venv`/`AI_HCI/.aihci` (already-stale virtualenvs referencing a since-renamed path), and `AI_HCI/utils.zip` (14MB, unclear purpose). None of these are referenced by anything in `app/`; they're left for manual cleanup rather than deleted sight-unseen.
+- The old `hand_gesture_cnn/` and `AI_HCI/` directories may still contain leftover, non-code cruft not carried over by the restructure: `AI_HCI/legacy/` (confirmed macOS AppleDouble metadata junk, not real files) and `AI_HCI/utils.zip` (14MB, unclear purpose). Neither is referenced by anything in `app/`; both are left for manual cleanup rather than deleted sight-unseen. `AI_HCI/.venv` and `AI_HCI/.aihci` (already-stale virtualenvs referencing a since-renamed path) **were** deleted, as part of the venv consolidation below.
+- **Venv consolidation (2026-07):** the project used to need up to four separate virtualenvs (root `.venv`, root `.modeltrain`, plus `AI_HCI/.venv`/`AI_HCI/.aihci`) because a GUI-enabled OpenCV build was assumed to conflict with PyQt5's Qt runtime. Verified empirically that the OpenCV build in use has a WIN32UI GUI backend, not Qt — no conflict exists. `.modeltrain`, `AI_HCI/.venv`, and `AI_HCI/.aihci` were deleted; the single root `.venv` (now with full `opencv-python` instead of `opencv-python-headless`) runs everything. See §3.

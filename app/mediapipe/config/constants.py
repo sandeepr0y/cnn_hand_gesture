@@ -92,17 +92,20 @@ MODE_KEYBOARD = "KEYBOARD"
 MODE_VOICE = "VOICE"
 
 # ==========================================================
-# Gesture Taxonomy (Section 7 of the Developer Bible)
+# Gesture Taxonomy -- 19-gesture vocabulary, retrained from scratch
+# 2026-07 (see app/mediapipe/dataset_tools/register_gestures.py).
 #
-# Gesture IDs 10-14 are frozen mode-activation gestures matching the
-# collected mode_gestures_dataset.csv labels.
+# Gesture IDs 10-14 are frozen mode-activation gestures.
 #
-# Gesture IDs 0-9 are interaction gestures whose *meaning* depends on the
-# active mode -- the same physical pose id is deliberately reused across
-# modes' tables below, each mode independently reinterpreting it. Pose
-# names (for training reference, see GESTURE_GUIDE.txt):
-#   0 Palm-A   1 Palm-B   2 L-Shape   3 Fist   4 Fist-Moved   5 Thumb
-#   6 Index   7 Point-Down   8 Palm-C   9 C-Shape
+# Gesture IDs 0-9 are base interaction poses whose *meaning* depends on
+# the active mode -- the same physical pose id is deliberately reused
+# across modes' tables below, each mode independently reinterpreting it.
+# Gesture IDs 15-18 are new poses trained specifically for Mouse mode's
+# click/drag actions (not reused elsewhere). Pose names (for training
+# reference, see GESTURE_GUIDE.txt):
+#   0 Palm   1 L-Shape   2 Fist   3 Fist Moved   4 Thumb   5 Index
+#   6 OK   7 Palm Moved   8 C-Shape   9 Down
+#   15 Left Click   16 Right Click   17 Double Click   18 Drag Hold
 # ==========================================================
 
 MODE_ACTIVATION_MAP = {
@@ -115,30 +118,29 @@ MODE_ACTIVATION_MAP = {
 
 GESTURE_ACTION_MAP = {
     MODE_MOUSE: {
-        1: "SCROLL_UP",       # Palm-B
-        4: "LEFT_CLICK",      # Fist-Moved
-        5: "RIGHT_CLICK",     # Thumb
-        7: "SCROLL_DOWN",     # Point-Down
-        8: "DRAG_HOLD",       # Palm-C (hold to drag, release to drop)
-        9: "DOUBLE_CLICK",    # C-Shape
-        # No entry for id 0 ("MOVE") -- cursor tracking is continuous
-        # while mode == MOUSE, not gated by any specific gesture id.
+        0: "SCROLL_UP",       # Palm
+        9: "SCROLL_DOWN",     # Down
+        15: "LEFT_CLICK",     # Left Click (newly trained)
+        16: "RIGHT_CLICK",    # Right Click (newly trained)
+        17: "DOUBLE_CLICK",   # Double Click (newly trained)
+        18: "DRAG_HOLD",      # Drag Hold (newly trained; hold to drag, release to drop)
+        # No entry for "MOVE" -- cursor tracking is continuous while
+        # mode == MOUSE, not gated by any specific gesture id.
     },
     MODE_DRAWING: {
-        0: "ERASE",           # Palm-A
-        2: "SAVE_CANVAS",     # L-Shape
-        3: "CLEAR_CANVAS",    # Fist
-        6: "DRAW",            # Index
+        5: "DRAW",             # Index
+        0: "ERASE",            # Palm
+        1: "SAVE_CANVAS",      # L-Shape
+        2: "CLEAR_CANVAS",     # Fist
     },
     MODE_KEYBOARD: {
-        1: "BACKSPACE",       # Palm-B
-        2: "FINISH_WORD",     # L-Shape
-        3: "SPACE",           # Fist
-        6: "WRITE",           # Index
-        8: "SUBMIT",          # Palm-C
+        5: "WRITE",            # Index
+        7: "BACKSPACE",        # Palm Moved
+        2: "REDO",             # Fist
+        0: "ENTER",            # Palm
     },
     MODE_VOICE: {
-        0: "STOP_LISTENING",  # Palm-A -- stops recording & submits to LLM
+        0: "STOP_LISTENING",  # Palm -- stops recording & submits to LLM
         # No START_LISTENING entry -- listening starts automatically on
         # mode entry, and again via ACTIVATE_VOICE re-triggered while
         # already in MODE_VOICE (see core/mode_manager.py).

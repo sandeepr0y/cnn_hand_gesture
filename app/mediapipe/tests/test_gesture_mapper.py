@@ -36,19 +36,19 @@ def test_requires_stability_before_confirming():
     mapper = GestureMapper()
 
     for _ in range(GESTURE_CONFIRMATION_FRAMES - 1):
-        assert mapper.map(4, HIGH_CONFIDENCE, MODE_MOUSE) is None
+        assert mapper.map(15, HIGH_CONFIDENCE, MODE_MOUSE) is None
 
-    result = mapper.map(4, HIGH_CONFIDENCE, MODE_MOUSE)
+    result = mapper.map(15, HIGH_CONFIDENCE, MODE_MOUSE)
     assert result is not None
     assert result.command == "LEFT_CLICK"
 
 
 def test_cooldown_blocks_immediate_repeat():
     mapper = GestureMapper()
-    first = _confirm(mapper, gesture_id=1, mode=MODE_MOUSE)
+    first = _confirm(mapper, gesture_id=0, mode=MODE_MOUSE)
     assert first is not None
 
-    second = mapper.map(1, HIGH_CONFIDENCE, MODE_MOUSE)
+    second = mapper.map(0, HIGH_CONFIDENCE, MODE_MOUSE)
     assert second is None
 
 
@@ -62,9 +62,8 @@ def test_mode_activation_gesture_is_mode_independent():
 
 def test_unmapped_gesture_resolves_to_none():
     mapper = GestureMapper()
-    # Gesture id 0 has no entry in MODE_MOUSE's table (cursor tracking is
-    # continuous/mode-gated, not triggered by any specific gesture id).
-    result = _confirm(mapper, gesture_id=0, mode=MODE_MOUSE)
+    # Gesture id 1 (L-Shape) has no entry in MODE_MOUSE's table.
+    result = _confirm(mapper, gesture_id=1, mode=MODE_MOUSE)
     assert result is None
 
 
@@ -73,8 +72,8 @@ def test_raw_action_ignores_stability_and_cooldown():
     # A single call (no stability buildup) should still resolve the action,
     # and repeated calls are not gated by any cooldown -- this is the
     # continuous-hold path DRAG_HOLD relies on.
-    assert mapper.raw_action(8, HIGH_CONFIDENCE, MODE_MOUSE) == "DRAG_HOLD"
-    assert mapper.raw_action(8, HIGH_CONFIDENCE, MODE_MOUSE) == "DRAG_HOLD"
+    assert mapper.raw_action(18, HIGH_CONFIDENCE, MODE_MOUSE) == "DRAG_HOLD"
+    assert mapper.raw_action(18, HIGH_CONFIDENCE, MODE_MOUSE) == "DRAG_HOLD"
 
 
 def test_stop_listening_mapped_in_voice_mode():
@@ -84,15 +83,16 @@ def test_stop_listening_mapped_in_voice_mode():
     assert result.command == "STOP_LISTENING"
 
 
-def test_submit_mapped_in_keyboard_mode():
+def test_enter_mapped_in_keyboard_mode():
     mapper = GestureMapper()
-    result = _confirm(mapper, gesture_id=8, mode=MODE_KEYBOARD)
+    result = _confirm(mapper, gesture_id=0, mode=MODE_KEYBOARD)
     assert result is not None
-    assert result.command == "SUBMIT"
+    assert result.command == "ENTER"
 
 
 def test_same_gesture_id_means_different_things_per_mode():
-    # Core design point: one 15-class classifier, each mode's table
-    # independently reinterprets the same raw gesture id.
-    assert GESTURE_ACTION_MAP[MODE_MOUSE][8] == "DRAG_HOLD"
-    assert GESTURE_ACTION_MAP[MODE_KEYBOARD][8] == "SUBMIT"
+    # Core design point: one 19-class classifier, each mode's table
+    # independently reinterprets the same raw gesture id. Gesture id 0
+    # (Palm) is the most-reused pose: 4 different meanings across modes.
+    assert GESTURE_ACTION_MAP[MODE_MOUSE][0] == "SCROLL_UP"
+    assert GESTURE_ACTION_MAP[MODE_KEYBOARD][0] == "ENTER"
